@@ -1,5 +1,5 @@
-local sharedItems = exports['qb-core']:GetShared('Items')
-local sharedVehicles = exports['qb-core']:GetShared('Vehicles')
+local sharedItems = exports['ascend-base']:GetShared('Items')
+local sharedVehicles = exports['ascend-base']:GetShared('Vehicles')
 
 local function Round(value, numDecimalPlaces)
     if not numDecimalPlaces then return math.floor(value + 0.5) end
@@ -57,7 +57,7 @@ local function loadAnimDict(dict) -- interactions, job,
 end
 
 local function GetClosestPlayer() -- interactions, job, tracker
-    local closestPlayers = QBCore.Functions.GetPlayersFromCoords()
+    local closestPlayers = Ascend.Functions.GetPlayersFromCoords()
     local closestDistance = -1
     local closestPlayer = -1
     local coords = GetEntityCoords(PlayerPedId())
@@ -154,9 +154,9 @@ end
 function TakeOutImpound(vehicle)
     local coords = Config.Locations['impound'][currentGarage]
     if coords then
-        QBCore.Functions.TriggerCallback('QBCore:Server:SpawnVehicle', function(netId)
+        Ascend.Functions.TriggerCallback('Ascend:Server:SpawnVehicle', function(netId)
             local veh = NetToVeh(netId)
-            QBCore.Functions.SetVehicleProperties(veh, json.decode(vehicle.mods))
+            Ascend.Functions.SetVehicleProperties(veh, json.decode(vehicle.mods))
             SetVehicleNumberPlateText(veh, vehicle.plate)
             SetVehicleDirtLevel(veh, 0.0)
             SetEntityHeading(veh, coords.w)
@@ -165,7 +165,7 @@ function TakeOutImpound(vehicle)
             TriggerServerEvent('police:server:TakeOutImpound', vehicle.plate, currentGarage)
             closeMenuFull()
             TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
-            TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+            TriggerEvent('vehiclekeys:client:SetOwner', Ascend.Functions.GetPlate(veh))
             SetVehicleEngineOn(veh, true, true, true)
         end, vehicle.vehicle, coords, true)
     end
@@ -174,7 +174,7 @@ end
 function TakeOutVehicle(vehicleInfo)
     local coords = Config.Locations['vehicle'][currentGarage]
     if coords then
-        QBCore.Functions.TriggerCallback('QBCore:Server:SpawnVehicle', function(netId)
+        Ascend.Functions.TriggerCallback('Ascend:Server:SpawnVehicle', function(netId)
             local veh = NetToVeh(netId)
             SetCarItemsInfo()
             SetVehicleNumberPlateText(veh, Lang:t('info.police_plate') .. tostring(math.random(1000, 9999)))
@@ -190,7 +190,7 @@ function TakeOutVehicle(vehicleInfo)
                 end
             end
             TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
-            TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+            TriggerEvent('vehiclekeys:client:SetOwner', Ascend.Functions.GetPlate(veh))
             SetVehicleEngineOn(veh, true, true)
         end, vehicleInfo, coords, true)
     end
@@ -204,7 +204,7 @@ function MenuGarage(currentSelection)
         }
     }
 
-    local playerGrade = QBCore.Functions.GetPlayerData().job.grade.level
+    local playerGrade = Ascend.Functions.GetPlayerData().job.grade.level
     for grade = 0, playerGrade do
         local authorizedVehicles = Config.AuthorizedVehicles[grade]
         if authorizedVehicles then
@@ -228,11 +228,11 @@ function MenuGarage(currentSelection)
         header = Lang:t('menu.close'),
         txt = '',
         params = {
-            event = 'qb-menu:client:closeMenu'
+            event = 'ascend-menu:client:closeMenu'
         }
 
     }
-    exports['qb-menu']:openMenu(vehicleMenu)
+    exports['ascend-menu']:openMenu(vehicleMenu)
 end
 
 function MenuImpound(currentSelection)
@@ -242,10 +242,10 @@ function MenuImpound(currentSelection)
             isMenuHeader = true
         }
     }
-    QBCore.Functions.TriggerCallback('police:GetImpoundedVehicles', function(result)
+    Ascend.Functions.TriggerCallback('police:GetImpoundedVehicles', function(result)
         local shouldContinue = false
         if result == nil then
-            QBCore.Functions.Notify(Lang:t('error.no_impound'), 'error', 5000)
+            Ascend.Functions.Notify(Lang:t('error.no_impound'), 'error', 5000)
         else
             shouldContinue = true
             for _, v in pairs(result) do
@@ -272,16 +272,16 @@ function MenuImpound(currentSelection)
                 header = Lang:t('menu.close'),
                 txt = '',
                 params = {
-                    event = 'qb-menu:client:closeMenu'
+                    event = 'ascend-menu:client:closeMenu'
                 }
             }
-            exports['qb-menu']:openMenu(impoundMenu)
+            exports['ascend-menu']:openMenu(impoundMenu)
         end
     end)
 end
 
 function closeMenuFull()
-    exports['qb-menu']:closeMenu()
+    exports['ascend-menu']:closeMenu()
 end
 
 --NUI Callbacks
@@ -338,7 +338,7 @@ RegisterNetEvent('police:client:CallAnim', function()
 end)
 
 RegisterNetEvent('police:client:ImpoundVehicle', function(fullImpound, price)
-    local vehicle = QBCore.Functions.GetClosestVehicle()
+    local vehicle = Ascend.Functions.GetClosestVehicle()
     local bodyDamage = math.ceil(GetVehicleBodyHealth(vehicle))
     local engineDamage = math.ceil(GetVehicleEngineHealth(vehicle))
     local totalFuel = exports[Config.FuelResource]:GetFuel(vehicle)
@@ -347,7 +347,7 @@ RegisterNetEvent('police:client:ImpoundVehicle', function(fullImpound, price)
         local pos = GetEntityCoords(ped)
         local vehpos = GetEntityCoords(vehicle)
         if #(pos - vehpos) < 5.0 and not IsPedInAnyVehicle(ped) then
-            QBCore.Functions.Progressbar('impound', Lang:t('progressbar.impound'), 5000, false, true, {
+            Ascend.Functions.Progressbar('impound', Lang:t('progressbar.impound'), 5000, false, true, {
                 disableMovement = true,
                 disableCarMovement = true,
                 disableMouse = false,
@@ -367,38 +367,38 @@ RegisterNetEvent('police:client:ImpoundVehicle', function(fullImpound, price)
                 coords = { x = 0.11, y = -0.02, z = 0.001 },
                 rotation = { x = -120.0, y = 0.0, z = 0.0 },
             }, function() -- Play When Done
-                local plate = QBCore.Functions.GetPlate(vehicle)
+                local plate = Ascend.Functions.GetPlate(vehicle)
                 TriggerServerEvent('police:server:Impound', plate, fullImpound, price, bodyDamage, engineDamage, totalFuel)
                 while NetworkGetEntityOwner(vehicle) ~= 128 do -- Ensure we have entity ownership to prevent inconsistent vehicle deletion
                     NetworkRequestControlOfEntity(vehicle)
                     Wait(100)
                 end
-                QBCore.Functions.DeleteVehicle(vehicle)
-                TriggerEvent('QBCore:Notify', Lang:t('success.impounded'), 'success')
+                Ascend.Functions.DeleteVehicle(vehicle)
+                TriggerEvent('Ascend:Notify', Lang:t('success.impounded'), 'success')
                 ClearPedTasks(ped)
             end, function() -- Play When Cancel
                 ClearPedTasks(ped)
-                TriggerEvent('QBCore:Notify', Lang:t('error.canceled'), 'error')
+                TriggerEvent('Ascend:Notify', Lang:t('error.canceled'), 'error')
             end)
         end
     end
 end)
 
 RegisterNetEvent('police:client:CheckStatus', function()
-    QBCore.Functions.GetPlayerData(function(PlayerData)
+    Ascend.Functions.GetPlayerData(function(PlayerData)
         if PlayerData.job.type == 'leo' then
             local player, distance = GetClosestPlayer()
             if player ~= -1 and distance < 5.0 then
                 local playerId = GetPlayerServerId(player)
-                QBCore.Functions.TriggerCallback('police:GetPlayerStatus', function(result)
+                Ascend.Functions.TriggerCallback('police:GetPlayerStatus', function(result)
                     if result then
                         for _, v in pairs(result) do
-                            QBCore.Functions.Notify('' .. v .. '')
+                            Ascend.Functions.Notify('' .. v .. '')
                         end
                     end
                 end, playerId)
             else
-                QBCore.Functions.Notify(Lang:t('error.none_nearby'), 'error')
+                Ascend.Functions.Notify(Lang:t('error.none_nearby'), 'error')
             end
         end
     end)
@@ -443,7 +443,7 @@ RegisterNetEvent('police:client:EvidenceStashDrawer', function()
     if not takeLoc then return end
 
     if #(pos - takeLoc) <= 1.0 then
-        local drawer = exports['qb-input']:ShowInput({
+        local drawer = exports['ascend-input']:ShowInput({
             header = Lang:t('info.evidence_stash', { value = currentEvidence }),
             submitText = 'open',
             inputs = {
@@ -457,36 +457,36 @@ RegisterNetEvent('police:client:EvidenceStashDrawer', function()
         })
         if drawer then
             if not drawer.slot then return end
-            TriggerServerEvent('qb-policejob:server:evidence', Lang:t('info.current_evidence', { value = currentEvidence, value2 = drawer.slot }))
+            TriggerServerEvent('ascend-policejob:server:evidence', Lang:t('info.current_evidence', { value = currentEvidence, value2 = drawer.slot }))
         end
     else
-        exports['qb-menu']:closeMenu()
+        exports['ascend-menu']:closeMenu()
     end
 end)
 
-RegisterNetEvent('qb-policejob:ToggleDuty', function()
-    TriggerServerEvent('QBCore:ToggleDuty')
+RegisterNetEvent('ascend-policejob:ToggleDuty', function()
+    TriggerServerEvent('Ascend:ToggleDuty')
     TriggerServerEvent('police:server:UpdateCurrentCops')
     TriggerServerEvent('police:server:UpdateBlips')
 end)
 
-RegisterNetEvent('qb-police:client:scanFingerPrint', function()
+RegisterNetEvent('ascend-police:client:scanFingerPrint', function()
     local player, distance = GetClosestPlayer()
     if player ~= -1 and distance < 2.5 then
         local playerId = GetPlayerServerId(player)
         TriggerServerEvent('police:server:showFingerprint', playerId)
     else
-        QBCore.Functions.Notify(Lang:t('error.none_nearby'), 'error')
+        Ascend.Functions.Notify(Lang:t('error.none_nearby'), 'error')
     end
 end)
 
-RegisterNetEvent('qb-police:client:spawnHelicopter', function(k)
+RegisterNetEvent('ascend-police:client:spawnHelicopter', function(k)
     if IsPedInAnyVehicle(PlayerPedId(), false) then
-        QBCore.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
+        Ascend.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
     else
         local coords = Config.Locations['helicopter'][k]
         if not coords then coords = GetEntityCoords(PlayerPedId()) end
-        QBCore.Functions.TriggerCallback('QBCore:Server:SpawnVehicle', function(netId)
+        Ascend.Functions.TriggerCallback('Ascend:Server:SpawnVehicle', function(netId)
             local veh = NetToVeh(netId)
             SetVehicleLivery(veh, 0)
             SetVehicleMod(veh, 0, 48)
@@ -495,7 +495,7 @@ RegisterNetEvent('qb-police:client:spawnHelicopter', function(k)
             exports[Config.FuelResource]:SetFuel(veh, 100.0)
             closeMenuFull()
             TaskWarpPedIntoVehicle(PlayerPedId(), veh, -1)
-            TriggerEvent('vehiclekeys:client:SetOwner', QBCore.Functions.GetPlate(veh))
+            TriggerEvent('vehiclekeys:client:SetOwner', Ascend.Functions.GetPlate(veh))
             SetVehicleEngineOn(veh, true, true)
         end, Config.PoliceHelicopter, coords, true)
     end
@@ -510,7 +510,7 @@ local function dutylistener()
         while dutylisten do
             if PlayerJob.type == 'leo' then
                 if IsControlJustReleased(0, 38) then
-                    TriggerServerEvent('QBCore:ToggleDuty')
+                    TriggerServerEvent('Ascend:ToggleDuty')
                     TriggerServerEvent('police:server:UpdateCurrentCops')
                     TriggerServerEvent('police:server:UpdateBlips')
                     dutylisten = false
@@ -532,7 +532,7 @@ local function stash()
             if inStash and PlayerJob.type == 'leo' then
                 if PlayerJob.onduty then sleep = 5 end
                 if IsControlJustReleased(0, 38) then
-                    TriggerServerEvent('qb-policejob:server:stash')
+                    TriggerServerEvent('ascend-policejob:server:stash')
                     break
                 end
             else
@@ -550,7 +550,7 @@ local function trash()
             if inTrash and PlayerJob.type == 'leo' then
                 if PlayerJob.onduty then sleep = 5 end
                 if IsControlJustReleased(0, 38) then
-                    TriggerServerEvent('qb-policejob:server:trash')
+                    TriggerServerEvent('ascend-policejob:server:trash')
                     break
                 end
             else
@@ -568,7 +568,7 @@ local function fingerprint()
             if inFingerprint and PlayerJob.type == 'leo' then
                 if PlayerJob.onduty then sleep = 5 end
                 if IsControlJustReleased(0, 38) then
-                    TriggerEvent('qb-police:client:scanFingerPrint')
+                    TriggerEvent('ascend-police:client:scanFingerPrint')
                     break
                 end
             else
@@ -604,7 +604,7 @@ local function heli()
             if inHelicopter and PlayerJob.type == 'leo' then
                 if PlayerJob.onduty then sleep = 5 end
                 if IsControlJustReleased(0, 38) then
-                    TriggerEvent('qb-police:client:spawnHelicopter')
+                    TriggerEvent('ascend-police:client:spawnHelicopter')
                     break
                 end
             else
@@ -623,7 +623,7 @@ local function impound()
                 if PlayerJob.onduty then sleep = 5 end
                 if IsPedInAnyVehicle(PlayerPedId(), false) then
                     if IsControlJustReleased(0, 38) then
-                        QBCore.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
+                        Ascend.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
                         break
                     end
                 end
@@ -643,7 +643,7 @@ local function garage()
                 if PlayerJob.onduty then sleep = 5 end
                 if IsPedInAnyVehicle(PlayerPedId(), false) then
                     if IsControlJustReleased(0, 38) then
-                        QBCore.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
+                        Ascend.Functions.DeleteVehicle(GetVehiclePedIsIn(PlayerPedId()))
                         break
                     end
                 end
@@ -659,7 +659,7 @@ if Config.UseTarget then
         -- Toggle Duty
         for i = 1, #Config.Locations['duty'] do
             local v = Config.Locations['duty'][i]
-            exports['qb-target']:AddCircleZone('PoliceDuty_' .. i, vector3(v.x, v.y, v.z), 0.5, {
+            exports['ascend-target']:AddCircleZone('PoliceDuty_' .. i, vector3(v.x, v.y, v.z), 0.5, {
                 name = 'PoliceDuty_' .. i,
                 useZ = true,
                 debugPoly = false,
@@ -667,7 +667,7 @@ if Config.UseTarget then
                 options = {
                     {
                         type = 'client',
-                        event = 'qb-policejob:ToggleDuty',
+                        event = 'ascend-policejob:ToggleDuty',
                         icon = 'fas fa-sign-in-alt',
                         label = Lang:t('target.sign_in'),
                         jobType = 'leo',
@@ -680,7 +680,7 @@ if Config.UseTarget then
         -- Personal Stash
         for i = 1, #Config.Locations['stash'] do
             local v = Config.Locations['stash'][i]
-            exports['qb-target']:AddCircleZone('PoliceStash_' .. i, vector3(v.x, v.y, v.z), 1.0, {
+            exports['ascend-target']:AddCircleZone('PoliceStash_' .. i, vector3(v.x, v.y, v.z), 1.0, {
                 name = 'PoliceStash_' .. i,
                 useZ = true,
                 debugPoly = false,
@@ -688,7 +688,7 @@ if Config.UseTarget then
                 options = {
                     {
                         type = 'server',
-                        event = 'qb-policejob:server:stash',
+                        event = 'ascend-policejob:server:stash',
                         icon = 'fas fa-dungeon',
                         label = Lang:t('target.open_personal_stash'),
                         jobType = 'leo',
@@ -701,7 +701,7 @@ if Config.UseTarget then
         -- Police Trash
         for i = 1, #Config.Locations['trash'] do
             local v = Config.Locations['trash'][i]
-            exports['qb-target']:AddCircleZone('PoliceTrash_' .. i, vector3(v.x, v.y, v.z), 0.5, {
+            exports['ascend-target']:AddCircleZone('PoliceTrash_' .. i, vector3(v.x, v.y, v.z), 0.5, {
                 name = 'PoliceTrash_' .. i,
                 useZ = true,
                 debugPoly = false,
@@ -709,7 +709,7 @@ if Config.UseTarget then
                 options = {
                     {
                         type = 'server',
-                        event = 'qb-policejob:server:trash',
+                        event = 'ascend-policejob:server:trash',
                         icon = 'fas fa-trash',
                         label = Lang:t('target.open_trash'),
                         jobType = 'leo',
@@ -722,7 +722,7 @@ if Config.UseTarget then
         -- Fingerprint
         for i = 1, #Config.Locations['fingerprint'] do
             local v = Config.Locations['fingerprint'][i]
-            exports['qb-target']:AddCircleZone('PoliceFingerprint_' .. i, vector3(v.x, v.y, v.z), 0.5, {
+            exports['ascend-target']:AddCircleZone('PoliceFingerprint_' .. i, vector3(v.x, v.y, v.z), 0.5, {
                 name = 'PoliceFingerprint_' .. i,
                 useZ = true,
                 debugPoly = false,
@@ -730,7 +730,7 @@ if Config.UseTarget then
                 options = {
                     {
                         type = 'client',
-                        event = 'qb-police:client:scanFingerPrint',
+                        event = 'ascend-police:client:scanFingerPrint',
                         icon = 'fas fa-fingerprint',
                         label = Lang:t('target.open_fingerprint'),
                         jobType = 'leo',
@@ -743,7 +743,7 @@ if Config.UseTarget then
         -- Evidence
         for i = 1, #Config.Locations['evidence'] do
             local v = Config.Locations['evidence'][i]
-            exports['qb-target']:AddCircleZone('PoliceEvidence_' .. i, vector3(v.x, v.y, v.z), 0.5, {
+            exports['ascend-target']:AddCircleZone('PoliceEvidence_' .. i, vector3(v.x, v.y, v.z), 0.5, {
                 name = 'PoliceEvidence_' .. i,
                 useZ = true,
                 debugPoly = false,
@@ -780,15 +780,15 @@ else
         if isPointInside then
             dutylisten = true
             if not PlayerJob.onduty then
-                exports['qb-core']:DrawText(Lang:t('info.on_duty'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.on_duty'), 'left')
                 dutylistener()
             else
-                exports['qb-core']:DrawText(Lang:t('info.off_duty'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.off_duty'), 'left')
                 dutylistener()
             end
         else
             dutylisten = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -810,12 +810,12 @@ else
         if isPointInside then
             inStash = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
-                exports['qb-core']:DrawText(Lang:t('info.stash_enter'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.stash_enter'), 'left')
                 stash()
             end
         else
             inStash = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -837,12 +837,12 @@ else
         if isPointInside then
             inTrash = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
-                exports['qb-core']:DrawText(Lang:t('info.trash_enter'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.trash_enter'), 'left')
                 trash()
             end
         else
             inTrash = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -864,12 +864,12 @@ else
         if isPointInside then
             inFingerprint = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
-                exports['qb-core']:DrawText(Lang:t('info.scan_fingerprint'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.scan_fingerprint'), 'left')
                 fingerprint()
             end
         else
             inFingerprint = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -891,12 +891,12 @@ else
         if isPointInside then
             inEvidence = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
-                exports['qb-core']:DrawText(Lang:t('info.evidence_stash_prompt'), 'left')
+                exports['ascend-base']:DrawText(Lang:t('info.evidence_stash_prompt'), 'left')
                 evidence()
             end
         else
             inEvidence = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 end
@@ -921,17 +921,17 @@ CreateThread(function()
             inHelicopter = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
                 if IsPedInAnyVehicle(PlayerPedId(), false) then
-                    exports['qb-core']:HideText()
-                    exports['qb-core']:DrawText(Lang:t('info.store_heli'), 'left')
+                    exports['ascend-base']:HideText()
+                    exports['ascend-base']:DrawText(Lang:t('info.store_heli'), 'left')
                     heli()
                 else
-                    exports['qb-core']:DrawText(Lang:t('info.take_heli'), 'left')
+                    exports['ascend-base']:DrawText(Lang:t('info.take_heli'), 'left')
                     heli()
                 end
             end
         else
             inHelicopter = false
-            exports['qb-core']:HideText()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -955,7 +955,7 @@ CreateThread(function()
             inImpound = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
                 if IsPedInAnyVehicle(PlayerPedId(), false) then
-                    exports['qb-core']:DrawText(Lang:t('info.impound_veh'), 'left')
+                    exports['ascend-base']:DrawText(Lang:t('info.impound_veh'), 'left')
                     impound()
                 else
                     local currentSelection = 0
@@ -966,7 +966,7 @@ CreateThread(function()
                             currentSelection = i
                         end
                     end
-                    exports['qb-menu']:showHeader({
+                    exports['ascend-menu']:showHeader({
                         {
                             header = Lang:t('menu.pol_impound'),
                             params = {
@@ -981,8 +981,8 @@ CreateThread(function()
             end
         else
             inImpound = false
-            exports['qb-menu']:closeMenu()
-            exports['qb-core']:HideText()
+            exports['ascend-menu']:closeMenu()
+            exports['ascend-base']:HideText()
         end
     end)
 
@@ -1005,7 +1005,7 @@ CreateThread(function()
             inGarage = true
             if PlayerJob.type == 'leo' and PlayerJob.onduty then
                 if IsPedInAnyVehicle(PlayerPedId(), false) then
-                    exports['qb-core']:DrawText(Lang:t('info.store_veh'), 'left')
+                    exports['ascend-base']:DrawText(Lang:t('info.store_veh'), 'left')
                     garage()
                 else
                     local currentSelection = 0
@@ -1016,7 +1016,7 @@ CreateThread(function()
                             currentSelection = i
                         end
                     end
-                    exports['qb-menu']:showHeader({
+                    exports['ascend-menu']:showHeader({
                         {
                             header = Lang:t('menu.pol_garage'),
                             params = {
@@ -1031,8 +1031,8 @@ CreateThread(function()
             end
         else
             inGarage = false
-            exports['qb-menu']:closeMenu()
-            exports['qb-core']:HideText()
+            exports['ascend-menu']:closeMenu()
+            exports['ascend-base']:HideText()
         end
     end)
 end)
