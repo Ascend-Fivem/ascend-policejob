@@ -1,13 +1,13 @@
 -- Variables
-QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands' })
-local sharedWeapons = exports['qb-core']:GetShared('Weapons')
+Ascend = exports['ascend-base']:GetCoreObject({ 'Functions', 'Commands' })
+local sharedWeapons = exports['ascend-base']:GetShared('Weapons')
 local updatingCops = false
 
 -- Functions
 
 local function UpdateBlips()
     local dutyPlayers = {}
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for i = 1, #players do
         local v = players[i]
         if v and (v.PlayerData.job.type == 'leo' or v.PlayerData.job.type == 'ems') and v.PlayerData.job.onduty then
@@ -31,7 +31,7 @@ end
 
 local function GetCurrentCops()
     local amount = 0
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             amount += 1
@@ -42,9 +42,9 @@ end
 
 -- Callbacks
 
-QBCore.Functions.CreateCallback('police:GetDutyPlayers', function(_, cb)
+Ascend.Functions.CreateCallback('police:GetDutyPlayers', function(_, cb)
     local dutyPlayers = {}
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             dutyPlayers[#dutyPlayers + 1] = {
@@ -57,9 +57,9 @@ QBCore.Functions.CreateCallback('police:GetDutyPlayers', function(_, cb)
     cb(dutyPlayers)
 end)
 
-QBCore.Functions.CreateCallback('police:GetCops', function(_, cb)
+Ascend.Functions.CreateCallback('police:GetCops', function(_, cb)
     local amount = 0
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             amount = amount + 1
@@ -68,13 +68,13 @@ QBCore.Functions.CreateCallback('police:GetCops', function(_, cb)
     cb(amount)
 end)
 
-QBCore.Functions.CreateCallback('police:server:isPlayerDead', function(_, cb, playerId)
-    local Player = exports['qb-core']:GetPlayer(playerId)
+Ascend.Functions.CreateCallback('police:server:isPlayerDead', function(_, cb, playerId)
+    local Player = exports['ascend-base']:GetPlayer(playerId)
     cb(Player.PlayerData.metadata['isdead'])
 end)
 
-QBCore.Functions.CreateCallback('police:IsSilencedWeapon', function(source, cb, weapon)
-    local Player = exports['qb-core']:GetPlayer(source)
+Ascend.Functions.CreateCallback('police:IsSilencedWeapon', function(source, cb, weapon)
+    local Player = exports['ascend-base']:GetPlayer(source)
     local itemInfo = Player.GetItemByName(sharedWeapons[weapon]['name'])
     local retval = false
     if itemInfo then
@@ -92,9 +92,9 @@ QBCore.Functions.CreateCallback('police:IsSilencedWeapon', function(source, cb, 
     cb(retval)
 end)
 
-QBCore.Functions.CreateCallback('police:server:IsPoliceForcePresent', function(_, cb)
+Ascend.Functions.CreateCallback('police:server:IsPoliceForcePresent', function(_, cb)
     local retval = false
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.grade.level >= 2 then
             retval = true
@@ -114,33 +114,33 @@ AddEventHandler('onResourceStart', function(resourceName)
     end
 end)
 
-RegisterNetEvent('qb-policejob:server:stash', function()
+RegisterNetEvent('ascend-policejob:server:stash', function()
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if not Player then return end
     if Player.PlayerData.job.type ~= 'leo' then return end
     local citizenId = Player.PlayerData.citizenid
     local stashName = 'policestash_' .. citizenId
-    exports['qb-inventory']:OpenInventory(src, stashName)
+    exports['ascend-inventory']:OpenInventory(src, stashName)
 end)
 
-RegisterNetEvent('qb-policejob:server:trash', function()
+RegisterNetEvent('ascend-policejob:server:trash', function()
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if not Player then return end
     if Player.PlayerData.job.type ~= 'leo' then return end
-    exports['qb-inventory']:OpenInventory(src, 'policetrash', {
+    exports['ascend-inventory']:OpenInventory(src, 'policetrash', {
         maxweight = 4000000,
         slots = 300,
     })
 end)
 
-RegisterNetEvent('qb-policejob:server:evidence', function(currentEvidence)
+RegisterNetEvent('ascend-policejob:server:evidence', function(currentEvidence)
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if not Player then return end
     if Player.PlayerData.job.type ~= 'leo' then return end
-    exports['qb-inventory']:OpenInventory(src, currentEvidence, {
+    exports['ascend-inventory']:OpenInventory(src, currentEvidence, {
         maxweight = 4000000,
         slots = 500,
     })
@@ -150,11 +150,11 @@ RegisterNetEvent('police:server:policeAlert', function(text)
     local src = source
     local ped = GetPlayerPed(src)
     local coords = GetEntityCoords(ped)
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     for _, v in pairs(players) do
         if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
             local alertData = { title = Lang:t('info.new_call'), coords = { x = coords.x, y = coords.y, z = coords.z }, description = text }
-            TriggerClientEvent('qb-phone:client:addPoliceAlert', v.PlayerData.source, alertData)
+            TriggerClientEvent('ascend-phone:client:addPoliceAlert', v.PlayerData.source, alertData)
             TriggerClientEvent('police:client:policeAlert', v.PlayerData.source, coords, text)
         end
     end
@@ -162,7 +162,7 @@ end)
 
 RegisterNetEvent('police:server:UpdateCurrentCops', function()
     local amount = 0
-    local players = QBCore.Functions.GetQBPlayers()
+    local players = Ascend.Functions.GetQBPlayers()
     if updatingCops then return end
     updatingCops = true
     for _, v in pairs(players) do
@@ -176,7 +176,7 @@ end)
 
 RegisterNetEvent('police:server:SetHandcuffStatus', function(isHandcuffed)
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if Player then
         Player.SetMetaData('ishandcuffed', isHandcuffed)
     end
@@ -190,7 +190,7 @@ end)
 
 RegisterNetEvent('police:server:showFingerprintId', function(sessionId)
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     local fid = Player.PlayerData.metadata['fingerprint']
     TriggerClientEvent('police:client:showFingerprintId', sessionId, fid)
     TriggerClientEvent('police:client:showFingerprintId', src, fid)
@@ -204,25 +204,25 @@ RegisterNetEvent('police:server:SetTracker', function(targetId)
     local targetCoords = GetEntityCoords(targetPed)
     if #(playerCoords - targetCoords) > 2.5 then return DropPlayer(src, 'Attempted exploit abuse') end
 
-    local Target = exports['qb-core']:GetPlayer(targetId)
-    if not exports['qb-core']:GetPlayer(src) or not Target then return end
+    local Target = exports['ascend-base']:GetPlayer(targetId)
+    if not exports['ascend-base']:GetPlayer(src) or not Target then return end
 
     local TrackerMeta = Target.PlayerData.metadata['tracker']
     if TrackerMeta then
         Target.Functions.SetMetaData('tracker', false)
-        TriggerClientEvent('QBCore:Notify', targetId, Lang:t('success.anklet_taken_off'), 'success')
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('success.took_anklet_from', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
+        TriggerClientEvent('Ascend:Notify', targetId, Lang:t('success.anklet_taken_off'), 'success')
+        TriggerClientEvent('Ascend:Notify', src, Lang:t('success.took_anklet_from', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
         TriggerClientEvent('police:client:SetTracker', targetId, false)
     else
         Target.Functions.SetMetaData('tracker', true)
-        TriggerClientEvent('QBCore:Notify', targetId, Lang:t('success.put_anklet'), 'success')
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('success.put_anklet_on', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
+        TriggerClientEvent('Ascend:Notify', targetId, Lang:t('success.put_anklet'), 'success')
+        TriggerClientEvent('Ascend:Notify', src, Lang:t('success.put_anklet_on', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
         TriggerClientEvent('police:client:SetTracker', targetId, true)
     end
 end)
 
 RegisterNetEvent('police:server:SendTrackerLocation', function(coords, requestId)
-    local Target = exports['qb-core']:GetPlayer(source)
+    local Target = exports['ascend-base']:GetPlayer(source)
     local msg = Lang:t('info.target_location', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname })
     local alertData = {
         title = Lang:t('info.anklet_location'),
@@ -234,7 +234,7 @@ RegisterNetEvent('police:server:SendTrackerLocation', function(coords, requestId
         description = msg
     }
     TriggerClientEvent('police:client:TrackerMessage', requestId, msg, coords)
-    TriggerClientEvent('qb-phone:client:addPoliceAlert', requestId, alertData)
+    TriggerClientEvent('ascend-phone:client:addPoliceAlert', requestId, alertData)
 end)
 
 -- Threads
@@ -256,19 +256,19 @@ end)
 
 -- Items
 
-QBCore.Functions.CreateUseableItem('handcuffs', function(source)
+Ascend.Functions.CreateUseableItem('handcuffs', function(source)
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if not Player.GetItemByName('handcuffs') then return end
     TriggerClientEvent('police:client:CuffPlayerSoft', src)
 end)
 
-QBCore.Functions.CreateUseableItem('moneybag', function(source, item)
+Ascend.Functions.CreateUseableItem('moneybag', function(source, item)
     local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
+    local Player = exports['ascend-base']:GetPlayer(src)
     if not Player then return end
     if not Player.GetItemByName('moneybag') or not item.info or item.info == '' then return end
     if not Player.PlayerData.job.type == 'leo' then return end
-    if not exports['qb-inventory']:RemoveItem(src, 'moneybag', 1, item.slot, 'qb-policejob:moneybag') then return end
+    if not exports['ascend-inventory']:RemoveItem(src, 'moneybag', 1, item.slot, 'qb-policejob:moneybag') then return end
     Player.AddMoney('cash', tonumber(item.info.cash), 'qb-policejob:moneybag')
 end)
