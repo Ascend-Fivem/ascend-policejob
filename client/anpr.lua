@@ -18,8 +18,8 @@ local function HandleSpeedCam(speedCam, radarID)
 		local is_driver = GetPedInVehicleSeat(vehicle, -1) == playerPed
 		if not is_driver then return end
 		if GetVehicleClass(vehicle) == 18 then return end
-		local plate = QBCore.Functions.GetPlate(vehicle)
-		QBCore.Functions.TriggerCallback('police:server:IsPlateFlagged', function(isFlagged)
+		local plate = Ascend.Functions.GetPlate(vehicle)
+		Ascend.Functions.TriggerCallback('police:server:IsPlateFlagged', function(isFlagged)
 			if isFlagged then
 				local coords = Config.Radars[radarID]
 				TriggerServerEvent('police:server:FlaggedPlateTriggered', coords, plate)
