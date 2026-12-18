@@ -49,7 +49,7 @@ end
 
 -- Callbacks
 
-QBCore.Functions.CreateCallback('police:GetPlayerStatus', function(_, cb, playerId)
+Ascend.Functions.CreateCallback('police:GetPlayerStatus', function(_, cb, playerId)
     local Player = exports['ascend-base']:GetPlayer(playerId)
     local statList = {}
     if Player then
@@ -104,7 +104,7 @@ RegisterNetEvent('evidence:server:AddBlooddropToInventory', function(bloodId, bl
             BloodDrops[bloodId] = nil
         end
     else
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
+        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
     end
 end)
 
@@ -117,7 +117,7 @@ RegisterNetEvent('evidence:server:AddFingerprintToInventory', function(fingerId,
             FingerDrops[fingerId] = nil
         end
     else
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
+        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
     end
 end)
 
@@ -157,6 +157,6 @@ RegisterNetEvent('evidence:server:AddCasingToInventory', function(casingId, casi
             Casings[casingId] = nil
         end
     else
-        TriggerClientEvent('QBCore:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
+        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
     end
 end)
