@@ -1,53 +1,48 @@
 fx_version 'cerulean'
-game 'gta5'
+game 'gta6'
 lua54 'yes'
-author 'sanyo'
-description 'Provides police tools, evidence, job and more functionality for players to use as a cop'
-version '1.0.0'
+
+name 'ascend-policejob'
+author 'Sanyo'
+description 'Police job for ascend-base on ZexM: custody, jail, evidence, plates, spikes and cameras'
+version '2.0.0'
 
 shared_scripts {
-	'@ascend-base/bridge/qb/names.lua', -- keep first
-	'config.lua',
-	'@ascend-base/shared/locale.lua',
-	'locales/en.lua',
-	'locales/*.lua'
+    '@ox_lib/init.lua',
+    '@ascend-base/shared/locale.lua',
+    'locales/en.lua', -- keep first: the other languages fall back on it
+    'locales/*.lua',
+    'config.lua',
+    'shared/points.lua'
 }
 
 client_scripts {
-	'@PolyZone/client.lua',
-	'@PolyZone/BoxZone.lua',
-	'@PolyZone/ComboZone.lua',
-	'client/main.lua',
-	'client/camera.lua',
-	'client/interactions.lua',
-	'client/job.lua',
-	'client/heli.lua',
-	'client/anpr.lua',
-	'client/evidence.lua',
-	'client/objects.lua',
-	'client/tracker.lua'
+    'client/main.lua', -- keep first: it makes the Police table the other files use
+    'client/custody.lua',
+    'client/players.lua',
+    'client/vehicles.lua',
+    'client/evidence.lua',
+    'client/objects.lua',
+    'client/cameras.lua',
+    'client/stations.lua',
+    'client/setup.lua'
 }
 
 server_scripts {
-	'@oxmysql/lib/MySQL.lua',
-	'server/main.lua',
-	'server/commands.lua',
-	'server/interactions.lua',
-	'server/evidence.lua',
-	'server/objects.lua',
-	'server/vehicle.lua',
+    'server/main.lua', -- keep first: it makes the Police table the other files use
+    'server/stations.lua',
+    'server/custody.lua',
+    'server/records.lua',
+    'server/jail.lua',
+    'server/vehicles.lua',
+    'server/evidence.lua',
+    'server/objects.lua',
+    'server/commands.lua'
 }
 
-ui_page 'html/index.html'
-
-files {
-	'html/index.html',
-	'html/vue.min.js',
-	'html/script.js',
-	'html/tablet-frame.png',
-	'html/fingerprint.png',
-	'html/main.css',
-	'html/vcr-ocd.ttf'
+dependencies {
+    'ascend-base',
+    'ox_lib',
+    'ox_target',
+    'ox_inventory'
 }
-
-provide 'qb-policejob'

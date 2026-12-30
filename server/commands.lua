@@ -1,364 +1,165 @@
-local sharedItems = exports['ascend-base']:GetShared('Items')
+-- The names of the commands are the ones of the first version.
+local ID = { name = 'id', help = Lang:t('info.player_id') }
+local PLATE = { name = 'plate', help = Lang:t('info.plate_number') }
+local LICENSE = { name = 'license', help = Lang:t('info.license_type') }
 
-local function DnaHash(s)
-    local h = string.gsub(s, '.', function(c)
-        return string.format('%02x', string.byte(c))
-    end)
-    return h
+---@param source number
+---@return boolean
+local function isInGame(source)
+    if source ~= 0 then return true end
+
+    print(Lang:t('error.only_in_game'))
+
+    return false
 end
 
--- License
+---@param name string
+---@param help string the name of a text
+---@param args table[]
+---@param isRequired boolean
+---@param action fun(source: number, args: string[]): boolean?, string? what to answer
+---@param permission? string
+local function add(name, help, args, isRequired, action, permission)
+    Ascend.Commands.Add(name, Lang:t('commands.' .. help), args, isRequired, function(source, values)
+        if not isInGame(source) then return end
 
-Ascend.Commands.Add('grantlicense', Lang:t('commands.license_grant'), { { name = 'id', help = Lang:t('info.player_id') }, { name = 'license', help = Lang:t('info.license_type') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.grade.level >= Config.LicenseRank then
-        if args[2] == 'driver' or args[2] == 'weapon' then
-            local SearchedPlayer = exports['ascend-base']:GetPlayer(tonumber(args[1]))
-            if not SearchedPlayer then return end
-            local licenseTable = SearchedPlayer.PlayerData.metadata['licences']
-            if licenseTable[args[2]] then
-                TriggerClientEvent('Ascend:Notify', src, Lang:t('error.license_already'), 'error')
-                return
-            end
-            licenseTable[args[2]] = true
-            SearchedPlayer.Functions.SetMetaData('licences', licenseTable)
-            TriggerClientEvent('Ascend:Notify', SearchedPlayer.PlayerData.source, Lang:t('success.granted_license'), 'success')
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('success.grant_license'), 'success')
-        else
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('error.error_license_type'), 'error')
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.rank_license'), 'error')
-    end
+        local isDone, text = action(source, values)
+        if text then Police.notify(source, text, isDone and 'success' or 'error') end
+    end, permission)
+end
+
+---For the officers on duty: their game does the rest.
+---@param name string
+---@param help string
+---@param event string
+---@param args? table[]
+---@param isRequired? boolean
+local function addOfficerCommand(name, help, event, args, isRequired)
+    add(name, help, args or {}, isRequired or false, function(source, values)
+        if not Police.getOfficer(source) then return false, Lang:t('error.on_duty_police_only') end
+
+        TriggerClientEvent(event, source, table.unpack(values))
+    end)
+end
+
+-- For everybody ------------------------------------------------------------------------------------
+
+add('911p', 'police_report', { { name = 'message', help = Lang:t('commands.message_sent') } }, true, function(source, args)
+    local message = Police.cleanText(table.concat(args, ' '), 200)
+    if not message then return false, Lang:t('error.failed') end
+
+    Police.alert(Police.getCoords(source), ('%s: %s'):format(Lang:t('commands.civilian_call'), message))
+
+    return true, Lang:t('success.call_sent')
 end)
 
-Ascend.Commands.Add('revokelicense', Lang:t('commands.license_revoke'), { { name = 'id', help = Lang:t('info.player_id') }, { name = 'license', help = Lang:t('info.license_type') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.grade.level >= Config.LicenseRank then
-        if args[2] == 'driver' or args[2] == 'weapon' then
-            local SearchedPlayer = exports['ascend-base']:GetPlayer(tonumber(args[1]))
-            if not SearchedPlayer then return end
-            local licenseTable = SearchedPlayer.PlayerData.metadata['licences']
-            if not licenseTable[args[2]] then
-                TriggerClientEvent('Ascend:Notify', src, Lang:t('error.error_license'), 'error')
-                return
-            end
-            licenseTable[args[2]] = false
-            SearchedPlayer.Functions.SetMetaData('licences', licenseTable)
-            TriggerClientEvent('Ascend:Notify', SearchedPlayer.PlayerData.source, Lang:t('error.revoked_license'), 'error')
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('success.revoke_license'), 'success')
-        else
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('error.error_license'), 'error')
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.rank_revoke'), 'error')
-    end
+add('escort', 'escort', {}, false, function(source)
+    TriggerClientEvent('police:client:EscortPlayer', source)
 end)
 
-Ascend.Commands.Add('takedrivinglicense', Lang:t('commands.drivinglicense'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:SeizeDriverLicense', source)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+-- Custody ------------------------------------------------------------------------------------------
+
+addOfficerCommand('cuff', 'cuff_player', 'police:client:CuffPlayer')
+
+add('sc', 'softcuff', {}, false, function(source)
+    if not Police.getOfficer(source) then return false, Lang:t('error.on_duty_police_only') end
+
+    TriggerClientEvent('police:client:CuffPlayer', source, true)
 end)
 
--- Objects
+addOfficerCommand('seizecash', 'seizecash', 'police:client:SeizeCash')
+addOfficerCommand('takedrivinglicense', 'drivinglicense', 'police:client:SeizeDriverLicense')
+addOfficerCommand('anklet', 'anklet', 'police:client:CheckAnklet')
 
-Ascend.Commands.Add('spikestrip', Lang:t('commands.place_spike'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:SpawnSpikeStrip', src)
-    end
+add('takedna', 'takedna', { ID }, false, function(source, args)
+    if not Police.getOfficer(source) then return false, Lang:t('error.on_duty_police_only') end
+
+    TriggerClientEvent('police:client:TakeDna', source, math.tointeger(tonumber(args[1])))
 end)
 
-Ascend.Commands.Add('pobject', Lang:t('commands.place_object'), { { name = 'type', help = Lang:t('info.poobject_object') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    local type = args[1]:lower()
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        if type == 'cone' then
-            TriggerClientEvent('police:client:spawnCone', src)
-        elseif type == 'barrier' then
-            TriggerClientEvent('police:client:spawnBarrier', src)
-        elseif type == 'roadsign' then
-            TriggerClientEvent('police:client:spawnRoadSign', src)
-        elseif type == 'tent' then
-            TriggerClientEvent('police:client:spawnTent', src)
-        elseif type == 'light' then
-            TriggerClientEvent('police:client:spawnLight', src)
-        elseif type == 'delete' then
-            TriggerClientEvent('police:client:deleteObject', src)
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+add('jail', 'jail_player', { ID, { name = 'time', help = Lang:t('info.jail_time') } }, true, function(source, args)
+    return Police.Jail.send(source, math.tointeger(tonumber(args[1])), args[2])
 end)
 
--- Interaction
-
-Ascend.Commands.Add('cuff', Lang:t('commands.cuff_player'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:CuffPlayer', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
+add('unjail', 'unjail_player', { ID }, true, function(source, args)
+    if not Police.getOfficer(source) and not Ascend.Commands.IsAllowed(source, 'station') then
+        return false, Lang:t('error.on_duty_police_only')
     end
+
+    return Police.Jail.release(math.tointeger(tonumber(args[1])))
 end)
 
-Ascend.Commands.Add('escort', Lang:t('commands.escort'), {}, false, function(source)
-    local src = source
-    TriggerClientEvent('police:client:EscortPlayer', src)
+-- Records and money ----------------------------------------------------------------------------------
+
+addOfficerCommand('fine', 'fine', 'police:client:FinePlayer', {
+    ID,
+    { name = 'amount', help = Lang:t('info.amount') }
+}, true)
+
+add('grantlicense', 'license_grant', { ID, LICENSE }, true, function(source, args)
+    return Police.Records.changeLicense(source, math.tointeger(tonumber(args[1])), args[2]:lower(), true)
 end)
 
-Ascend.Commands.Add('callsign', Lang:t('commands.callsign'), { { name = 'name', help = Lang:t('info.callsign_name') } }, false, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    Player.SetMetaData('callsign', table.concat(args, ' '))
+add('revokelicense', 'license_revoke', { ID, LICENSE }, true, function(source, args)
+    return Police.Records.changeLicense(source, math.tointeger(tonumber(args[1])), args[2]:lower(), false)
 end)
 
-Ascend.Commands.Add('jail', Lang:t('commands.jail_player'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:JailPlayer', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+add('callsign', 'callsign', { { name = 'name', help = Lang:t('info.callsign_name') } }, true, function(source, args)
+    local player = Police.getPlayer(source)
+    local callsign = Police.cleanText(table.concat(args, ' '), 16)
+    if not player or not callsign then return false, Lang:t('error.failed') end
+
+    player.Functions.SetMetaData('callsign', callsign)
+
+    return true, Lang:t('success.callsign', { callsign = callsign })
 end)
 
-Ascend.Commands.Add('unjail', Lang:t('commands.unjail_player'), { { name = 'id', help = Lang:t('info.player_id') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        local targetId = tonumber(args[1])
-        TriggerClientEvent('prison:client:UnjailPerson', targetId)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+add('ankletlocation', 'ankletlocation', { { name = 'cid', help = Lang:t('info.citizen_id') } }, true, function(source, args)
+    return Police.Records.locateAnklet(source, args[1]:upper())
 end)
 
-Ascend.Commands.Add('seizecash', Lang:t('commands.seizecash'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:SeizeCash', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+add('paytow', 'paytow', { ID }, true, function(source, args)
+    return Police.Records.payService(source, math.tointeger(tonumber(args[1])), 'tow', Lang:t('error.not_towdriver'))
 end)
 
-Ascend.Commands.Add('sc', Lang:t('commands.softcuff'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:CuffPlayerSoft', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+add('paylawyer', 'paylawyer', { ID }, true, function(source, args)
+    return Police.Records.payService(source, math.tointeger(tonumber(args[1])), 'lawyer', Lang:t('error.not_lawyer'))
 end)
 
-Ascend.Commands.Add('fine', Lang:t('commands.fine'), { { name = 'id', help = Lang:t('info.player_id') }, { name = 'amount', help = Lang:t('info.amount') } }, false, function(source, args)
-    local biller = exports['ascend-base']:GetPlayer(source)
-    local billed = exports['ascend-base']:GetPlayer(tonumber(args[1]))
-    local amount = tonumber(args[2])
+-- Vehicles and plates --------------------------------------------------------------------------------
 
-    if biller.PlayerData.job.type ~= 'leo' then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('error.on_duty_police_only'), 'error')
-        return
-    end
+addOfficerCommand('impound', 'impound', 'police:client:ImpoundVehicle')
+addOfficerCommand('depot', 'depot', 'police:client:ImpoundVehicle', {
+    { name = 'price', help = Lang:t('info.impound_price') }
+}, true)
+addOfficerCommand('plateinfo', 'plateinfo', 'police:client:ShowPlate', { PLATE }, true)
 
-    if not billed then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('error.not_online'), 'error')
-        return
-    end
+add('flagplate', 'flagplate', { PLATE, { name = 'reason', help = Lang:t('info.flag_reason') } }, true, function(source, args)
+    if not Police.getOfficer(source) then return false, Lang:t('error.on_duty_police_only') end
 
-    if biller.PlayerData.citizenid == billed.PlayerData.citizenid then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('error.fine_yourself'), 'error')
-        return
-    end
-
-    if amount <= 0 then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('error.amount_higher'), 'error')
-        return
-    end
-
-    if billed.Functions.RemoveMoney('bank', amount, 'paid-fine') then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('info.fine_issued'), 'success')
-        TriggerClientEvent('Ascend:Notify', billed.PlayerData.source, Lang:t('info.received_fine'))
-        exports['ascend-banking']:AddMoney(biller.PlayerData.job.name, amount, 'Fine')
-    elseif billed.Functions.RemoveMoney('cash', amount, 'paid-fine') then
-        TriggerClientEvent('Ascend:Notify', source, Lang:t('info.fine_issued'), 'success')
-        TriggerClientEvent('Ascend:Notify', billed.PlayerData.source, Lang:t('info.received_fine'))
-        exports['ascend-banking']:AddMoney(biller.PlayerData.job.name, amount, 'Fine')
-    else
-        MySQL.Async.insert('INSERT INTO phone_invoices (citizenid, amount, society, sender, sendercitizenid) VALUES (?, ?, ?, ?, ?)', { billed.PlayerData.citizenid, amount, biller.PlayerData.job.name, biller.PlayerData.charinfo.firstname, biller.PlayerData.citizenid }, function(id)
-            if id then
-                TriggerClientEvent('ascend-phone:client:AcceptorDenyInvoice', billed.PlayerData.source, id, biller.PlayerData.charinfo.firstname, biller.PlayerData.job.name, biller.PlayerData.citizenid, amount, GetInvokingResource())
-            end
-        end)
-        TriggerClientEvent('ascend-phone:RefreshPhone', billed.PlayerData.source)
-    end
+    return Police.Vehicles.flag(args[1], table.concat(args, ' ', 2))
 end)
 
--- Evidence
+add('unflagplate', 'unflagplate', { PLATE }, true, function(source, args)
+    if not Police.getOfficer(source) then return false, Lang:t('error.on_duty_police_only') end
 
-Ascend.Commands.Add('clearcasings', Lang:t('commands.clear_casign'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('evidence:client:ClearCasingsInArea', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
+    return Police.Vehicles.unflag(args[1])
 end)
 
-Ascend.Commands.Add('clearblood', Lang:t('commands.clearblood'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('evidence:client:ClearBlooddropsInArea', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
+-- On the ground and cameras ------------------------------------------------------------------------
 
-Ascend.Commands.Add('takedna', Lang:t('commands.takedna'), { { name = 'id', help = Lang:t('info.player_id') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    local OtherPlayer = exports['ascend-base']:GetPlayer(tonumber(args[1]))
-    if not OtherPlayer or Player.PlayerData.job.type ~= 'leo' or not Player.PlayerData.job.onduty then return end
-    if exports['ascend-inventory']:RemoveItem(src, 'empty_evidence_bag', 1, false, 'ascend-policejob:takedna') then
-        local info = {
-            label = Lang:t('info.dna_sample'),
-            type = 'dna',
-            dnalabel = DnaHash(OtherPlayer.PlayerData.citizenid)
-        }
-        if not exports['ascend-inventory']:AddItem(src, 'filled_evidence_bag', 1, false, info, 'ascend-policejob:takedna') then return end
-        TriggerClientEvent('ascend-inventory:client:ItemBox', src, sharedItems['filled_evidence_bag'], 'add')
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.have_evidence_bag'), 'error')
-    end
-end)
+addOfficerCommand('spikestrip', 'place_spike', 'police:client:SpawnSpikeStrip')
+addOfficerCommand('pobject', 'place_object', 'police:client:PlaceObject', {
+    { name = 'type', help = Lang:t('info.poobject_object') }
+}, true)
+addOfficerCommand('evidence', 'evidence', 'police:client:SearchEvidence')
+addOfficerCommand('clearcasings', 'clear_casign', 'police:client:ClearCasings')
+addOfficerCommand('clearblood', 'clearblood', 'police:client:ClearBlood')
+addOfficerCommand('cam', 'camera', 'police:client:ActiveCamera', { { name = 'camera', help = Lang:t('info.camera_id') } })
+addOfficerCommand('panic', 'panic', 'police:client:SendPoliceEmergencyAlert')
 
-Ascend.Commands.Add('anklet', Lang:t('commands.anklet'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:CheckDistance', src)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
+-- For the admins -----------------------------------------------------------------------------------
 
-Ascend.Commands.Add('ankletlocation', Lang:t('commands.ankletlocation'), { { name = 'cid', help = Lang:t('info.citizen_id') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        local citizenid = args[1]
-        local Target = Ascend.Functions.GetPlayerByCitizenId(citizenid)
-        if not Target then return end
-        if Target.PlayerData.metadata['tracker'] then
-            TriggerClientEvent('police:client:SendTrackerLocation', Target.PlayerData.source, src)
-        else
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('error.no_anklet'), 'error')
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
--- Vehicle
-
-Ascend.Commands.Add('depot', Lang:t('commands.depot'), { { name = 'price', help = Lang:t('info.impound_price') } }, false, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:ImpoundVehicle', src, false, tonumber(args[1]))
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
-Ascend.Commands.Add('impound', Lang:t('commands.impound'), {}, false, function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:ImpoundVehicle', src, true)
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
--- Misc
-
-Ascend.Commands.Add('cam', Lang:t('commands.camera'), { { name = 'camid', help = Lang:t('info.camera_id') } }, false, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        TriggerClientEvent('police:client:ActiveCamera', src, tonumber(args[1]))
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
-Ascend.Commands.Add('paytow', Lang:t('commands.paytow'), { { name = 'id', help = Lang:t('info.player_id') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' and Player.PlayerData.job.onduty then
-        local playerId = tonumber(args[1])
-        local OtherPlayer = exports['ascend-base']:GetPlayer(playerId)
-        if OtherPlayer then
-            if OtherPlayer.PlayerData.job.name == 'tow' then
-                OtherPlayer.Functions.AddMoney('bank', 500, 'police-tow-paid')
-                TriggerClientEvent('Ascend:Notify', OtherPlayer.PlayerData.source, Lang:t('success.tow_paid'), 'success')
-                TriggerClientEvent('Ascend:Notify', src, Lang:t('info.tow_driver_paid'))
-            else
-                TriggerClientEvent('Ascend:Notify', src, Lang:t('error.not_towdriver'), 'error')
-            end
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
-Ascend.Commands.Add('paylawyer', Lang:t('commands.paylawyer'), { { name = 'id', help = Lang:t('info.player_id') } }, true, function(source, args)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player.PlayerData.job.type == 'leo' or Player.PlayerData.job.name == 'judge' then
-        local playerId = tonumber(args[1])
-        local OtherPlayer = exports['ascend-base']:GetPlayer(playerId)
-        if not OtherPlayer then return end
-        if OtherPlayer.PlayerData.job.name == 'lawyer' then
-            OtherPlayer.Functions.AddMoney('bank', 500, 'police-lawyer-paid')
-            TriggerClientEvent('Ascend:Notify', OtherPlayer.PlayerData.source, Lang:t('success.tow_paid'), 'success')
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('info.paid_lawyer'))
-        else
-            TriggerClientEvent('Ascend:Notify', src, Lang:t('error.not_lawyer'), 'error')
-        end
-    else
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('error.on_duty_police_only'), 'error')
-    end
-end)
-
-Ascend.Commands.Add('911p', Lang:t('commands.police_report'), { { name = 'message', help = Lang:t('commands.message_sent') } }, false, function(source, args)
-    local src = source
-    local message
-    if args[1] then message = table.concat(args, ' ') else message = Lang:t('commands.civilian_call') end
-    local ped = GetPlayerPed(src)
-    local coords = GetEntityCoords(ped)
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            local alertData = { title = Lang:t('commands.emergency_call'), coords = { x = coords.x, y = coords.y, z = coords.z }, description = message }
-            TriggerClientEvent('ascend-phone:client:addPoliceAlert', v.PlayerData.source, alertData)
-            TriggerClientEvent('police:client:policeAlert', v.PlayerData.source, coords, message)
-        end
-    end
-end)
+add('station', 'station', {}, false, function(source)
+    TriggerClientEvent('police:client:OpenSetup', source)
+end, 'admin')

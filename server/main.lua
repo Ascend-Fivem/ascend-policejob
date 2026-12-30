@@ -1,274 +1,230 @@
--- Variables
-Ascend = exports['ascend-base']:GetCoreObject({ 'Functions', 'Commands' })
-local sharedWeapons = exports['ascend-base']:GetShared('Weapons')
-local updatingCops = false
+Ascend = exports['ascend-base']:GetCoreObject({ 'Functions', 'Commands', 'Shared', 'ZexM' })
 
--- Functions
+-- What the files of the server share.
+Police = {}
 
-local function UpdateBlips()
-    local dutyPlayers = {}
-    local players = Ascend.Functions.GetQBPlayers()
-    for i = 1, #players do
-        local v = players[i]
-        if v and (v.PlayerData.job.type == 'leo' or v.PlayerData.job.type == 'ems') and v.PlayerData.job.onduty then
-            local coords = GetEntityCoords(GetPlayerPed(v.PlayerData.source))
-            local heading = GetEntityHeading(GetPlayerPed(v.PlayerData.source))
-            dutyPlayers[#dutyPlayers + 1] = {
-                source = v.PlayerData.source,
-                label = v.PlayerData.metadata['callsign'],
-                job = v.PlayerData.job.name,
-                location = {
-                    x = coords.x,
-                    y = coords.y,
-                    z = coords.z,
-                    w = heading
-                }
-            }
-        end
-    end
-    TriggerClientEvent('police:client:UpdateBlips', -1, dutyPlayers)
+local JOB_TYPE = 'leo'
+local MEDIC_TYPE = 'ems'
+
+Police.groups = GetPoliceGroups(Ascend.Shared.Jobs)
+
+-- Players ------------------------------------------------------------------------------------------
+
+---@param source number 0 for the console of the server
+---@param text string
+---@param kind? 'success' | 'error' | 'primary'
+function Police.notify(source, text, kind)
+    if source == 0 then return print(text) end
+
+    Ascend.Functions.Notify(source, text, kind)
 end
 
-local function GetCurrentCops()
-    local amount = 0
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            amount += 1
-        end
-    end
-    return amount
+---@param source any
+---@return table? player
+function Police.getPlayer(source)
+    return math.type(source) == 'integer' and source > 0 and Ascend.Functions.GetPlayer(source) or nil
 end
 
--- Callbacks
+---@param source number
+---@return vector3
+function Police.getCoords(source)
+    return GetEntityCoords(GetPlayerPed(source))
+end
 
-Ascend.Functions.CreateCallback('police:GetDutyPlayers', function(_, cb)
-    local dutyPlayers = {}
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            dutyPlayers[#dutyPlayers + 1] = {
-                source = v.PlayerData.source,
-                label = v.PlayerData.metadata['callsign'],
-                job = v.PlayerData.job.name
-            }
+---@param source number
+---@param target number
+---@param distance number
+---@return boolean
+function Police.isNear(source, target, distance)
+    return #(Police.getCoords(source) - Police.getCoords(target)) <= distance
+end
+
+---@param player table
+---@return string
+function Police.getName(player)
+    local info = player.PlayerData.charinfo
+
+    return ('%s %s'):format(info.firstname, info.lastname)
+end
+
+---@param source number
+---@return table? player nil if they are not an officer on duty
+function Police.getOfficer(source)
+    local player = Police.getPlayer(source)
+    local job = player and player.PlayerData.job
+
+    return job and job.type == JOB_TYPE and job.onduty and player or nil
+end
+
+---@param source number
+---@return boolean
+function Police.isDown(source)
+    local player = Police.getPlayer(source)
+    local metadata = player and player.PlayerData.metadata
+
+    return metadata ~= nil and (metadata.isdead == true or metadata.inlaststand == true)
+end
+
+---@param source number
+---@return boolean
+function Police.isCuffed(source)
+    local player = Police.getPlayer(source)
+
+    return player ~= nil and player.PlayerData.metadata.ishandcuffed == true
+end
+
+---Up and free: they can do something to somebody.
+---@param source number
+---@return boolean
+function Police.isAble(source)
+    return Police.getPlayer(source) ~= nil and not Police.isDown(source) and not Police.isCuffed(source)
+end
+
+---@param source number
+---@param target any
+---@param distance number
+---@return table? player the one next to them
+---@return string? problem
+function Police.getTarget(source, target, distance)
+    if not Police.isAble(source) then return nil, Lang:t('error.impossible') end
+
+    local player = target ~= source and Police.getPlayer(target)
+    if not player or not Police.isNear(source, target, distance) then return nil, Lang:t('error.none_nearby') end
+
+    return player
+end
+
+---@return number[] players
+function Police.getOfficers()
+    return (Ascend.Functions.GetPlayersByJob(JOB_TYPE, true))
+end
+
+---@param accountName string
+---@param amount number
+---@param reason string
+function Police.addToAccount(accountName, amount, reason)
+    if GetResourceState('ascend-banking') ~= 'started' then return end
+
+    exports['ascend-banking']:AddMoney(accountName, amount, reason)
+end
+
+---The percent sign has a meaning for the texts, and < and > for the windows.
+---@param text any
+---@param length number
+---@return string? text nil if there is nothing to read
+function Police.cleanText(text, length)
+    if type(text) ~= 'string' then return end
+
+    text = text:gsub('[%%<>~^%c]', ''):sub(1, length)
+
+    return text:match('%S') and text or nil
+end
+
+---The vehicle a player is in. The server only knows who sits in each one.
+---@param source number
+---@return table? vehicle
+---@return number? seat
+function Police.getVehicle(source)
+    for _, vehicle in ipairs(ZexM.GetNetworkVehicles()) do
+        for seat, player in pairs(ZexM.GetVehicleOccupants(vehicle.id)) do
+            if player == source then return vehicle, tonumber(seat) end
         end
     end
-    cb(dutyPlayers)
-end)
+end
+
+-- The number of officers ---------------------------------------------------------------------------
+
+local function sendCopCount()
+    local count = #Police.getOfficers()
+
+    TriggerClientEvent('police:SetCopCount', -1, count)
+    TriggerEvent('police:SetCopCount', count)
+end
+
+AddEventHandler('Ascend:Server:SetDuty', sendCopCount)
+AddEventHandler('Ascend:Server:OnJobUpdate', sendCopCount)
+
+---One call for all the changes at the end of a login or of a departure.
+local function sendCopCountLater()
+    SetTimeout(1000, sendCopCount)
+end
+
+AddEventHandler('Ascend:Server:PlayerLoaded', sendCopCountLater)
+AddEventHandler('Ascend:Server:OnPlayerUnload', sendCopCountLater)
+AddEventHandler('playerDropped', sendCopCountLater)
+
+exports('GetCopCount', function() return #Police.getOfficers() end)
 
 Ascend.Functions.CreateCallback('police:GetCops', function(_, cb)
-    local amount = 0
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            amount = amount + 1
-        end
-    end
-    cb(amount)
-end)
-
-Ascend.Functions.CreateCallback('police:server:isPlayerDead', function(_, cb, playerId)
-    local Player = exports['ascend-base']:GetPlayer(playerId)
-    cb(Player.PlayerData.metadata['isdead'])
-end)
-
-Ascend.Functions.CreateCallback('police:IsSilencedWeapon', function(source, cb, weapon)
-    local Player = exports['ascend-base']:GetPlayer(source)
-    local itemInfo = Player.GetItemByName(sharedWeapons[weapon]['name'])
-    local retval = false
-    if itemInfo then
-        if itemInfo.info and itemInfo.info.attachments then
-            for k in pairs(itemInfo.info.attachments) do
-                if itemInfo.info.attachments[k].component == 'COMPONENT_AT_AR_SUPP_02' or
-                    itemInfo.info.attachments[k].component == 'COMPONENT_AT_AR_SUPP' or
-                    itemInfo.info.attachments[k].component == 'COMPONENT_AT_PI_SUPP_02' or
-                    itemInfo.info.attachments[k].component == 'COMPONENT_AT_PI_SUPP' then
-                    retval = true
-                end
-            end
-        end
-    end
-    cb(retval)
+    cb(#Police.getOfficers())
 end)
 
 Ascend.Functions.CreateCallback('police:server:IsPoliceForcePresent', function(_, cb)
-    local retval = false
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.grade.level >= 2 then
-            retval = true
-            break
-        end
+    cb(#Police.getOfficers() > 0)
+end)
+
+-- Calls to the police --------------------------------------------------------------------------------
+
+---@param coords vector3
+---@param text string
+function Police.alert(coords, text)
+    for _, officer in ipairs(Police.getOfficers()) do
+        TriggerClientEvent('police:client:policeAlert', officer, coords, text)
     end
-    cb(retval)
-end)
+end
 
--- Events
+exports('Alert', Police.alert)
 
-AddEventHandler('onResourceStart', function(resourceName)
-    if resourceName == GetCurrentResourceName() then
-        CreateThread(function()
-            MySQL.query("DELETE FROM inventories WHERE identifier = 'policetrash'")
-        end)
-    end
-end)
-
-RegisterNetEvent('ascend-policejob:server:stash', function()
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if not Player then return end
-    if Player.PlayerData.job.type ~= 'leo' then return end
-    local citizenId = Player.PlayerData.citizenid
-    local stashName = 'policestash_' .. citizenId
-    exports['ascend-inventory']:OpenInventory(src, stashName)
-end)
-
-RegisterNetEvent('ascend-policejob:server:trash', function()
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if not Player then return end
-    if Player.PlayerData.job.type ~= 'leo' then return end
-    exports['ascend-inventory']:OpenInventory(src, 'policetrash', {
-        maxweight = 4000000,
-        slots = 300,
-    })
-end)
-
-RegisterNetEvent('ascend-policejob:server:evidence', function(currentEvidence)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if not Player then return end
-    if Player.PlayerData.job.type ~= 'leo' then return end
-    exports['ascend-inventory']:OpenInventory(src, currentEvidence, {
-        maxweight = 4000000,
-        slots = 500,
-    })
-end)
-
+---The call is where the player is, whatever their game says.
 RegisterNetEvent('police:server:policeAlert', function(text)
-    local src = source
-    local ped = GetPlayerPed(src)
-    local coords = GetEntityCoords(ped)
-    local players = Ascend.Functions.GetQBPlayers()
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            local alertData = { title = Lang:t('info.new_call'), coords = { x = coords.x, y = coords.y, z = coords.z }, description = text }
-            TriggerClientEvent('ascend-phone:client:addPoliceAlert', v.PlayerData.source, alertData)
-            TriggerClientEvent('police:client:policeAlert', v.PlayerData.source, coords, text)
+    local source = source
+    text = Police.cleanText(text, 200)
+
+    if text and Police.getPlayer(source) then Police.alert(Police.getCoords(source), text) end
+end, { debit = 1 })
+
+RegisterNetEvent('police:server:SendPoliceEmergencyAlert', function()
+    local source = source
+    local officer = Police.getOfficer(source)
+    if not officer then return end
+
+    Police.alert(Police.getCoords(source), Lang:t('info.officer_down', {
+        lastname = officer.PlayerData.charinfo.lastname,
+        callsign = officer.PlayerData.metadata.callsign
+    }))
+end, { debit = 1 })
+
+-- Colleagues on the map ------------------------------------------------------------------------------
+
+---@param players number[]
+---@param kind 'police' | 'ambulance'
+---@param list table[]
+local function addColleagues(players, kind, list)
+    for _, source in ipairs(players) do
+        local player = Police.getPlayer(source)
+
+        if player then
+            local coords = Police.getCoords(source)
+            local label = ('%s | %s'):format(Police.getName(player), player.PlayerData.metadata.callsign or '')
+
+            list[#list + 1] = { id = source, kind = kind, label = label, x = coords.x, y = coords.y, z = coords.z }
         end
     end
-end)
+end
 
-RegisterNetEvent('police:server:UpdateCurrentCops', function()
-    local amount = 0
-    local players = Ascend.Functions.GetQBPlayers()
-    if updatingCops then return end
-    updatingCops = true
-    for _, v in pairs(players) do
-        if v and v.PlayerData.job.type == 'leo' and v.PlayerData.job.onduty then
-            amount += 1
+if Config.DutyBlips then
+    CreateThread(function()
+        while true do
+            Wait(Config.DutyBlipInterval * 1000)
+
+            local list = {}
+
+            addColleagues(Police.getOfficers(), 'police', list)
+            addColleagues((Ascend.Functions.GetPlayersByJob(MEDIC_TYPE, true)), 'ambulance', list)
+
+            for _, colleague in ipairs(#list > 1 and list or {}) do
+                TriggerClientEvent('police:client:UpdateBlips', colleague.id, list)
+            end
         end
-    end
-    TriggerClientEvent('police:SetCopCount', -1, amount)
-    updatingCops = false
-end)
-
-RegisterNetEvent('police:server:SetHandcuffStatus', function(isHandcuffed)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if Player then
-        Player.SetMetaData('ishandcuffed', isHandcuffed)
-    end
-end)
-
-RegisterNetEvent('police:server:showFingerprint', function(playerId)
-    local src = source
-    TriggerClientEvent('police:client:showFingerprint', playerId, src)
-    TriggerClientEvent('police:client:showFingerprint', src, playerId)
-end)
-
-RegisterNetEvent('police:server:showFingerprintId', function(sessionId)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    local fid = Player.PlayerData.metadata['fingerprint']
-    TriggerClientEvent('police:client:showFingerprintId', sessionId, fid)
-    TriggerClientEvent('police:client:showFingerprintId', src, fid)
-end)
-
-RegisterNetEvent('police:server:SetTracker', function(targetId)
-    local src = source
-    local playerPed = GetPlayerPed(src)
-    local targetPed = GetPlayerPed(targetId)
-    local playerCoords = GetEntityCoords(playerPed)
-    local targetCoords = GetEntityCoords(targetPed)
-    if #(playerCoords - targetCoords) > 2.5 then return DropPlayer(src, 'Attempted exploit abuse') end
-
-    local Target = exports['ascend-base']:GetPlayer(targetId)
-    if not exports['ascend-base']:GetPlayer(src) or not Target then return end
-
-    local TrackerMeta = Target.PlayerData.metadata['tracker']
-    if TrackerMeta then
-        Target.Functions.SetMetaData('tracker', false)
-        TriggerClientEvent('Ascend:Notify', targetId, Lang:t('success.anklet_taken_off'), 'success')
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('success.took_anklet_from', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
-        TriggerClientEvent('police:client:SetTracker', targetId, false)
-    else
-        Target.Functions.SetMetaData('tracker', true)
-        TriggerClientEvent('Ascend:Notify', targetId, Lang:t('success.put_anklet'), 'success')
-        TriggerClientEvent('Ascend:Notify', src, Lang:t('success.put_anklet_on', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname }), 'success')
-        TriggerClientEvent('police:client:SetTracker', targetId, true)
-    end
-end)
-
-RegisterNetEvent('police:server:SendTrackerLocation', function(coords, requestId)
-    local Target = exports['ascend-base']:GetPlayer(source)
-    local msg = Lang:t('info.target_location', { firstname = Target.PlayerData.charinfo.firstname, lastname = Target.PlayerData.charinfo.lastname })
-    local alertData = {
-        title = Lang:t('info.anklet_location'),
-        coords = {
-            x = coords.x,
-            y = coords.y,
-            z = coords.z
-        },
-        description = msg
-    }
-    TriggerClientEvent('police:client:TrackerMessage', requestId, msg, coords)
-    TriggerClientEvent('ascend-phone:client:addPoliceAlert', requestId, alertData)
-end)
-
--- Threads
-
-CreateThread(function()
-    while true do
-        Wait(1000 * 60 * 10)
-        local curCops = GetCurrentCops()
-        TriggerClientEvent('police:SetCopCount', -1, curCops)
-    end
-end)
-
-CreateThread(function()
-    while true do
-        Wait(5000)
-        UpdateBlips()
-    end
-end)
-
--- Items
-
-Ascend.Functions.CreateUseableItem('handcuffs', function(source)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if not Player.GetItemByName('handcuffs') then return end
-    TriggerClientEvent('police:client:CuffPlayerSoft', src)
-end)
-
-Ascend.Functions.CreateUseableItem('moneybag', function(source, item)
-    local src = source
-    local Player = exports['ascend-base']:GetPlayer(src)
-    if not Player then return end
-    if not Player.GetItemByName('moneybag') or not item.info or item.info == '' then return end
-    if not Player.PlayerData.job.type == 'leo' then return end
-    if not exports['ascend-inventory']:RemoveItem(src, 'moneybag', 1, item.slot, 'ascend-policejob:moneybag') then return end
-    Player.AddMoney('cash', tonumber(item.info.cash), 'ascend-policejob:moneybag')
-end)
+    end)
+end
