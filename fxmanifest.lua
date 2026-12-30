@@ -6,6 +6,7 @@ description 'Provides police tools, evidence, job and more functionality for pla
 version '1.0.0'
 
 shared_scripts {
+	'@ascend-base/bridge/qb/names.lua', -- keep first
 	'config.lua',
 	'@ascend-base/shared/locale.lua',
 	'locales/en.lua',
@@ -48,3 +49,5 @@ files {
 	'html/main.css',
 	'html/vcr-ocd.ttf'
 }
+
+provide 'qb-policejob'
